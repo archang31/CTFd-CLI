@@ -1,6 +1,10 @@
 import requests
+import urllib3
 from .logger import logger
 from enum import Enum
+
+# Disable SSL warnings for self-signed certificates
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 class Mode(Enum):
     GET = requests.get
@@ -18,6 +22,10 @@ class RequestHandler:
         headers["Authorization"] = f"Token {token}"
         headers["Content-Type"] = "application/json"
         headers["User-Agent"] = "CTFd-CLI-v0.1" # Cuz why not..
+
+        # Disable SSL verification for self-signed certificates
+        if 'verify' not in kwargs:
+            kwargs['verify'] = False
 
         try:
             return mode(url, headers=headers, **kwargs)

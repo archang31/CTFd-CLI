@@ -8,6 +8,7 @@ from ctfd_cli import CTFd
 from ctfd_cli.utils.logger import logger
 from ctfd_cli.users.user import UserHandler
 from ctfd_cli.teams.team import TeamHandler
+from ctfd_cli.challenges.challenge import ChallengeHandler
 from ctfd_cli.utils.parser import Parser
 from ctfd_cli.utils.bulker import BulkAdd
 
@@ -83,6 +84,32 @@ team_ban_parser = team_subparsers.add_parser('ban', help='Ban team')
 team_ban_parser.add_argument('--team-id', type=int, help='Team ID', required=True)
 team_unban_parser = team_subparsers.add_parser('unban', help='Unban team')
 team_unban_parser.add_argument('--team-id', type=int, help='Team ID', required=True)
+
+challenge_parser = subparsers.add_parser('challenge', help='Challenge mode')
+challenge_subparsers = challenge_parser.add_subparsers(required=True, dest='challenge_mode')
+
+challenge_create_parser = challenge_subparsers.add_parser('create', help='Create challenge')
+challenge_create_parser.add_argument('--file', type=str, help='JSON file containing challenge data (post.data format)', required=True)
+
+challenge_get_parser = challenge_subparsers.add_parser('get', help='Get challenge')
+challenge_get_parser.add_argument('--challenge-id', type=int, help='Challenge ID', required=True)
+
+challenge_list_parser = challenge_subparsers.add_parser('list', help='List all challenges')
+
+challenge_update_parser = challenge_subparsers.add_parser('update', help='Update challenge')
+challenge_update_parser.add_argument('--challenge-id', type=int, help='Challenge ID', required=True)
+challenge_update_parser.add_argument('--file', type=str, help='JSON file containing updated challenge data')
+challenge_update_parser.add_argument('--attributes', type=str, help='Attributes (passed as a json object)')
+
+challenge_delete_parser = challenge_subparsers.add_parser('delete', help='Delete challenge')
+challenge_delete_parser.add_argument('--challenge-id', type=int, help='Challenge ID', required=True)
+
+hint_parser = subparsers.add_parser('hint', help='Hint mode')
+hint_subparsers = hint_parser.add_subparsers(required=True, dest='hint_mode')
+
+hint_create_parser = hint_subparsers.add_parser('create', help='Create hint for a challenge')
+hint_create_parser.add_argument('--file', type=str, help='JSON file containing hint data (hint.data format)', required=True)
+hint_create_parser.add_argument('--challenge-id', type=int, help='Challenge ID (overrides challenge_id in file)')
 
 bulker_parser = subparsers.add_parser('bulk-add', help="Add team and users in bulk (using csv, json and yaml files)")
 bulker_parser.add_argument('--file', '-f', type=str, help="File to add teams from (Check samples/sample.{csv,json,yaml})")
@@ -297,6 +324,78 @@ elif args.mode == "team":
             exit(1)
     else:
         logger.error(f"Invalid team mode {args.team_mode}")
+        exit(1)
+
+elif args.mode == "challenge":
+    ch = ChallengeHandler(ctfd)
+    if args.challenge_mode == "create":
+        challenge = ch.create_challenge_from_file(file_path=args.file)
+        if challenge == None:
+            logger.error(f"Failed to create challenge from {args.file}")
+            exit(1)
+        logger.info(f"Created challenge: {challenge}")
+    elif args.challenge_mode == "get":
+        challenge = ch.get_challenge_by_id(id=args.challenge_id)
+        if challenge == None:
+            logger.error(f"Failed to get challenge {args.challenge_id}")
+            exit(1)
+        pprint(challenge)
+    elif args.challenge_mode == "list":
+        challenges = ch.get_all_challenges()
+        if challenges == []:
+            logger.error(f"Failed to get challenges")
+            exit(1)
+        pprint(challenges)
+    elif args.challenge_mode == "update":
+        if args.file == None and args.attributes == None:
+            logger.error(f"Please specify either --file or --attributes")
+            exit(1)
+
+        if args.file != None:
+            try:
+                with open(args.file, "r") as f:
+                    attributes = json.load(f)
+            except FileNotFoundError:
+                logger.error(f"File {args.file} not found")
+                exit(1)
+            except json.JSONDecodeError as e:
+                logger.error(f"Invalid JSON in file {args.file}: {e}")
+                exit(1)
+        else:
+            try:
+                attributes = json.loads(args.attributes)
+            except json.JSONDecodeError:
+                logger.error(f"Invalid JSON in attributes")
+                exit(1)
+
+        challenge = ch.update_challenge(id=args.challenge_id, challenge_data=attributes)
+        if challenge == None:
+            logger.error(f"Failed to update challenge {args.challenge_id}")
+            exit(1)
+        logger.info(f"Updated challenge: {challenge}")
+    elif args.challenge_mode == "delete":
+        if ch.delete_challenge(id=args.challenge_id):
+            logger.info(f"Deleted challenge {args.challenge_id}")
+        else:
+            logger.error(f"Failed to delete challenge {args.challenge_id}")
+            exit(1)
+    else:
+        logger.error(f"Invalid challenge mode {args.challenge_mode}")
+        exit(1)
+
+elif args.mode == "hint":
+    ch = ChallengeHandler(ctfd)
+    if args.hint_mode == "create":
+        hint = ch.create_hint_from_file(
+            file_path=args.file,
+            challenge_id=args.challenge_id if hasattr(args, 'challenge_id') else None
+        )
+        if hint == None:
+            logger.error(f"Failed to create hint from {args.file}")
+            exit(1)
+        logger.info(f"Created hint: {hint}")
+    else:
+        logger.error(f"Invalid hint mode {args.hint_mode}")
         exit(1)
 
 elif args.mode == "bulk-add":
